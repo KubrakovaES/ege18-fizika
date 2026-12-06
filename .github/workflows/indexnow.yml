@@ -1,0 +1,96 @@
+name: IndexNow
+
+# После каждой публикации сайта сообщает Яндексу и другим поисковикам
+# (через протокол IndexNow) об изменённых страницах.
+# Ручной запуск (Actions → IndexNow → Run workflow) отправляет все страницы.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['.github/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: read
+
+concurrency:
+  group: indexnow
+  cancel-in-progress: false
+
+env:
+  HOST: fizika-kubrakova.ru
+  PREFIX: /ege18-fizika/
+  KEY: dd177a41d1ec6682b3315b1a955eec75
+
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Ждём публикации на GitHub Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 40); do
+            read -r sha status <<<"$(gh api repos/${{ github.repository }}/pages/builds/latest --jq '.commit + " " + .status' || echo "- -")"
+            echo "Сборка Pages: $sha $status"
+            if [ "$sha" = "${{ github.sha }}" ] && [ "$status" = "built" ]; then exit 0; fi
+            if [ "$sha" = "${{ github.sha }}" ] && [ "$status" = "errored" ]; then echo "Сборка Pages с ошибкой"; exit 1; fi
+            sleep 15
+          done
+          echo "Не дождались сборки, отправляем всё равно"
+
+      - name: Отправляем изменённые страницы
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, urllib.request
+          host, prefix, key = os.environ["HOST"], os.environ["PREFIX"], os.environ["KEY"]
+          before, event = os.environ.get("BEFORE", ""), os.environ["EVENT"]
+
+          def git(*a):
+              return subprocess.run(["git", *a], capture_output=True, text=True).stdout.split("\n")
+
+          if event == "push" and before and set(before) != {"0"}:
+              files = [f for f in git("diff", "--name-only", before, os.environ["GITHUB_SHA"]) if f]
+          else:
+              files = [f for f in git("ls-files") if f]
+
+          def to_url(f):
+              if not f.endswith(".html") or f.split("/")[-1] == "404.html" or f.startswith("."):
+                  return None
+              path = f[:-len("index.html")] if f.endswith("index.html") else f
+              return f"https://{host}{prefix}{path}"
+
+          urls = sorted({u for u in map(to_url, files) if u})
+          # Изменился sitemap — отправляем все страницы из него
+          if "sitemap.xml" in files and os.path.exists("sitemap.xml"):
+              import re
+              urls = sorted(set(urls) | set(re.findall(r"<loc>([^<]+)</loc>", open("sitemap.xml", encoding="utf-8").read())) )
+              urls = [u for u in urls if not u.lower().endswith((".jpg", ".png", ".webp"))]
+          if not urls:
+              print("Изменённых HTML-страниц нет — отправлять нечего"); raise SystemExit(0)
+
+          print("Страницы:", *urls, sep="\n  ")
+          body = json.dumps({"host": host, "key": key,
+                             "keyLocation": f"https://{host}/{key}.txt",
+                             "urlList": urls[:10000]}).encode()
+          failed = False
+          for ep in ["https://api.indexnow.org/indexnow", "https://yandex.com/indexnow"]:
+              req = urllib.request.Request(ep, data=body, method="POST",
+                    headers={"Content-Type": "application/json; charset=utf-8"})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as r:
+                      print(ep, "→", r.status)
+              except urllib.error.HTTPError as e:
+                  print(ep, "→", e.code, e.read()[:300]); failed = failed or e.code not in (429,)
+              except Exception as e:
+                  print(ep, "→ ошибка", e)
+          raise SystemExit(1 if failed else 0)
+          PY

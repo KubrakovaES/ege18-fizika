@@ -1,5 +1,12 @@
 (function(){
   const $=id=>document.getElementById(id);
+  const config=document.currentScript.dataset;
+  const decks=config.decks.split(',').map(id=>window['D'+id]);
+  if(decks.some(deck=>!Array.isArray(deck)||deck.length===0)){
+    $('area').textContent='Не удалось загрузить задания. Обновите страницу, чтобы повторить попытку.';
+    return;
+  }
+  const CARDS=decks.flat(), mixed=config.mixed==='true';
   let queue=[], ok=0, bad=0, errors=new Map(), firstTry=new Set(), solved=new Set();
 
   const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -19,7 +26,7 @@
     $('area').innerHTML=`
     <div class="stage"><div class="card" id="card">
       <div class="face front">
-        <div class="label"><span>Утверждение</span><span>${c.s&&window.MIXED?'<span class="sub-tag">'+c.s+'</span> ':''}${rep?'<span class="repeat-tag">Повторение</span>':''}</span></div>
+        <div class="label"><span>Утверждение</span><span>${c.s&&mixed?'<span class="sub-tag">'+c.s+'</span> ':''}${rep?'<span class="repeat-tag">Повторение</span>':''}</span></div>
         <div class="statement">${c.t}</div>
         <div class="btns">
           <button class="b-true" data-v="1">Верно</button>

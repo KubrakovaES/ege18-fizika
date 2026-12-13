@@ -22,6 +22,7 @@
   function show(){
     stats();
     if(!queue.length) return finish();
+    document.querySelector('.deck-promo')?.removeAttribute('hidden');
     const i=queue[0], c=CARDS[i], rep=errors.has(i);
     $('area').innerHTML=`
     <div class="stage"><div class="card" id="card">
@@ -71,6 +72,11 @@
   function finish(){
     const total=CARDS.length, clean=total-errors.size;
     window.ymGoal&&ymGoal("finish");
+    document.querySelector('.deck-promo')?.setAttribute('hidden','');
+    const topic=$('title').textContent.trim();
+    const draft='Здравствуйте! Я прошёл(а) раздел «'+topic+'» в тренажёре №18 по физике и хочу '+(errors.size?'разобрать ошибки.':'понять, что ещё повторить к ЕГЭ.');
+    const chat='https://t.me/KubrakovaES?text='+encodeURIComponent(draft);
+
     $('area').innerHTML=`<div class="finish">
       <h2>Раздел пройден</h2>
       <div class="score">${clean} / ${total}</div>
@@ -80,9 +86,9 @@
         <button class="b-true" id="all">Пройти заново</button>
       </div>
       <div class="promo promo-wide">
-        <div class="promo-k">Хотите разобрать ошибки с репетитором?</div>
-        <p>Кубракова Екатерина Сергеевна, репетитор по физике. Подготовка к ЕГЭ и ОГЭ, индивидуальные занятия и мини-группы.</p>
-        <a class="tg-btn" href="https://t.me/KubrakovaES" target="_blank" rel="noopener">Написать в Telegram: @KubrakovaES</a>
+        <div class="promo-k">${errors.size?'Разбор ошибок с репетитором':'Что ещё повторить к ЕГЭ?'}</div>
+        <p>${errors.size?'Выберите 2–3 утверждения, на которых ошиблись. На диагностике с Екатериной Кубраковой разберёте их и поймёте, какие темы повторить.':'Если хотите план дальнейшей подготовки, напишите Екатерине Кубраковой, автору тренажёра.'}</p>
+        <a class="tg-btn" href="${chat}" target="_blank" rel="noopener">${errors.size?'Обсудить ошибки в Telegram':'Написать в Telegram'}</a>
       </div></div>`;
     $('all').onclick=start;
     if($('again')) $('again').onclick=()=>{ queue=shuffle([...errors.keys()]); errors.forEach(s=>s.fixed=false); renderErrors(); show(); };

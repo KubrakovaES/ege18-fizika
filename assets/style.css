@@ -147,3 +147,8 @@ footer b{color:var(--ink)}
   .hub .grid{grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))}
   .hub,.deck{overflow-wrap:anywhere}
 }
+
+.deck .deck-promo[hidden]{display:none}
+.hero-guide{padding:16px;border:1px solid var(--line);border-radius:14px;background:#eef4f6;min-width:0}
+.hero-guide p:first-child{margin-top:0;font-weight:800}
+.hero-guide ul:last-child{margin-bottom:0}
